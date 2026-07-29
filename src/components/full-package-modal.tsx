@@ -1,0 +1,271 @@
+import { useState } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Copy, Check, FileText, Share2, ImageIcon } from "lucide-react";
+import {
+  type ContentPackage,
+  normalizeInstagram,
+  normalizeXThread,
+  normalizeYouTube,
+  normalizeLinkedIn,
+  normalizeFacebook,
+  normalizeTakeaways,
+} from "@/lib/content-package";
+
+interface Props {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  pkg: ContentPackage | null;
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-8 gap-1.5 text-xs"
+      onClick={() => {
+        if (!text) return;
+        navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? <Check className="h-3.5 w-3.5 text-teal" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? "Copied" : "Copy"}
+    </Button>
+  );
+}
+
+function SectionShell({
+  title,
+  copyText,
+  children,
+}: {
+  title: string;
+  copyText: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-card p-4 shadow-soft">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h4 className="text-sm font-semibold text-foreground">{title}</h4>
+        <CopyButton text={copyText} />
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function TextSection({
+  title,
+  text,
+  multiline = true,
+}: {
+  title: string;
+  text: string;
+  multiline?: boolean;
+}) {
+  return (
+    <SectionShell title={title} copyText={text}>
+      <div
+        className={`text-sm leading-relaxed text-foreground/90 ${multiline ? "whitespace-pre-wrap" : ""}`}
+      >
+        {text ? text : <span className="italic text-muted-foreground">Not provided</span>}
+      </div>
+    </SectionShell>
+  );
+}
+
+function MarkdownSection({ title, text }: { title: string; text: string }) {
+  return (
+    <SectionShell title={title} copyText={text}>
+      {text ? (
+        <div className="prose prose-sm max-w-none text-foreground/90 prose-headings:text-foreground prose-headings:font-semibold prose-h1:text-2xl prose-h1:mt-4 prose-h1:mb-2 prose-h2:text-xl prose-h2:mt-4 prose-h2:mb-2 prose-h3:text-lg prose-h3:mt-3 prose-h3:mb-1.5 prose-p:leading-relaxed prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-strong:text-foreground prose-a:text-primary prose-code:text-primary prose-code:bg-tint-sky/60 prose-code:px-1 prose-code:py-0.5 prose-code:rounded prose-code:before:content-none prose-code:after:content-none prose-blockquote:border-l-primary prose-blockquote:text-foreground/80">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+        </div>
+      ) : (
+        <span className="text-sm italic text-muted-foreground">Not provided</span>
+      )}
+    </SectionShell>
+  );
+}
+
+export function FullPackageModal({ open, onOpenChange, pkg }: Props) {
+  if (!pkg) return null;
+
+  const safeObj = <T,>(v: unknown): T =>
+    (v && typeof v === "object" && !Array.isArray(v) ? v : {}) as T;
+
+  const blog = safeObj<NonNullable<ContentPackage["blog"]>>(pkg.blog);
+  const social = safeObj<NonNullable<ContentPackage["social"]>>(pkg.social);
+  const prompts = safeObj<NonNullable<ContentPackage["image_prompts"]>>(pkg.image_prompts);
+
+  const linkedin = normalizeLinkedIn(social?.linkedin);
+  const ig = normalizeInstagram(social?.instagram);
+  const yt = normalizeYouTube(social?.youtube);
+  const xTweets = normalizeXThread(social?.x_thread);
+  const facebook = normalizeFacebook(social?.facebook);
+  const takeaways = normalizeTakeaways(blog?.key_takeaways);
+
+  const igCombined = [ig.caption, ig.hashtags].filter(Boolean).join("\n\n");
+  const ytCombined = [yt.title && `Title: ${yt.title}`, yt.description]
+    .filter(Boolean)
+    .join("\n\n");
+  const xCombined = xTweets.map((t: string, i: number) => `${i + 1}/ ${t}`).join("\n\n");
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92vh] max-w-4xl overflow-hidden p-0 gap-0">
+        <DialogHeader className="border-b border-border bg-tint-sky/50 px-6 py-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <DialogTitle className="text-xl font-semibold">
+                {blog?.title || pkg.topic || "Content Package"}
+              </DialogTitle>
+              <DialogDescription className="mt-1">
+                Full multi-channel package generated by Content Factory
+              </DialogDescription>
+            </div>
+            <Badge className="bg-tint-sky text-primary hover:bg-tint-sky border border-primary/20">
+              {pkg.status || "Queued for Review"}
+            </Badge>
+          </div>
+        </DialogHeader>
+
+        <Tabs defaultValue="blog" className="flex min-h-0 flex-1 flex-col">
+          <div className="border-b border-border bg-background px-6 pt-3">
+            <TabsList className="bg-secondary/70">
+              <TabsTrigger value="blog" className="gap-1.5">
+                <FileText className="h-3.5 w-3.5" /> Blog
+              </TabsTrigger>
+              <TabsTrigger value="social" className="gap-1.5">
+                <Share2 className="h-3.5 w-3.5" /> Social
+              </TabsTrigger>
+              <TabsTrigger value="images" className="gap-1.5">
+                <ImageIcon className="h-3.5 w-3.5" /> Image Prompts
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <ScrollArea className="h-[65vh]">
+            <TabsContent value="blog" className="m-0 space-y-3 p-6">
+              <TextSection title="Title" text={blog?.title ?? ""} multiline={false} />
+              <TextSection title="Meta Description" text={blog?.meta_description ?? ""} />
+              <MarkdownSection title="Full Blog Content" text={blog?.content ?? ""} />
+              <SectionShell
+                title="Key Takeaways"
+                copyText={takeaways.map((t) => `• ${t}`).join("\n")}
+              >
+                {takeaways.length ? (
+                  <ul className="space-y-2 text-sm text-foreground/90">
+                    {takeaways.map((t, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-teal" />
+                        <span>{t}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm italic text-muted-foreground">Not provided</p>
+                )}
+              </SectionShell>
+            </TabsContent>
+
+            <TabsContent value="social" className="m-0 space-y-3 p-6">
+              <TextSection title="LinkedIn Post" text={linkedin} />
+
+              <SectionShell title="Instagram Caption" copyText={igCombined}>
+                {ig.caption || ig.hashtags ? (
+                  <div className="space-y-3 text-sm text-foreground/90">
+                    {ig.caption && (
+                      <p className="whitespace-pre-wrap leading-relaxed">{ig.caption}</p>
+                    )}
+                    {ig.hashtags && (
+                      <p className="text-primary/90 leading-relaxed">{ig.hashtags}</p>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-sm italic text-muted-foreground">Not provided</span>
+                )}
+              </SectionShell>
+
+              <SectionShell title="X (Twitter) Thread" copyText={xCombined}>
+                {xTweets.length ? (
+                  <ol className="space-y-2">
+                    {xTweets.map((t: string, i: number) => (
+                      <li
+                        key={i}
+                        className="rounded-lg border border-border/70 bg-tint-sky/30 p-3 text-sm leading-relaxed text-foreground/90"
+                      >
+                        <div className="mb-1 text-xs font-semibold text-primary">
+                          Tweet {i + 1} / {xTweets.length}
+                        </div>
+                        <div className="whitespace-pre-wrap">{t}</div>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <span className="text-sm italic text-muted-foreground">Not provided</span>
+                )}
+              </SectionShell>
+
+              <SectionShell title="YouTube" copyText={ytCombined}>
+                {yt.title || yt.description ? (
+                  <div className="space-y-2 text-sm text-foreground/90">
+                    {yt.title && (
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Title
+                        </div>
+                        <div className="mt-0.5 font-medium">{yt.title}</div>
+                      </div>
+                    )}
+                    {yt.description && (
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Description
+                        </div>
+                        <p className="mt-0.5 whitespace-pre-wrap leading-relaxed">
+                          {yt.description}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-sm italic text-muted-foreground">Not provided</span>
+                )}
+              </SectionShell>
+
+              <TextSection title="Facebook Post" text={facebook} />
+            </TabsContent>
+
+            <TabsContent value="images" className="m-0 space-y-3 p-6">
+              <TextSection title="Blog Hero Prompt" text={prompts?.blog_hero ?? ""} />
+              <TextSection title="Instagram Visual Prompt" text={prompts?.instagram_visual ?? ""} />
+              <TextSection title="YouTube Thumbnail Prompt" text={prompts?.youtube_thumbnail ?? ""} />
+            </TabsContent>
+          </ScrollArea>
+        </Tabs>
+
+        <div className="flex items-center justify-end gap-2 border-t border-border bg-background px-6 py-3">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
